@@ -9,7 +9,7 @@ import { pushSupported, enablePush, disablePush, sendTestPush } from '../lib/pus
 import { wakeLockSupported } from '../lib/wakelock.js'
 import { t, LANGS, INSTR_LANGS } from '../lib/i18n.js'
 import { DEMO, REPO } from '../lib/demo.js'
-import { MOBILE, shareExport, saveBackupToFilePicker, openBackupFromFilePicker, syncReminder } from '../lib/mobile.js'
+import { MOBILE, shareExport, saveBackupToFilePicker, openBackupFromFilePicker, syncReminder, getOverlayStatus, requestOverlayPermission, setOverlayEnabled } from '../lib/mobile.js'
 import { loadStarterPlan, confirmSheet, importFromApp } from '../sheets.jsx'
 import Icon from '../components/Icon.jsx'
 import { Section, Row, SelectRow, Switch, Segmented, Button, TextField } from '../components/ui.jsx'
@@ -298,6 +298,34 @@ function NotificationsCard({ S, update, toast }) {
 // no push server involved. The schedule itself is (re)synced by the store on every persist;
 // this card only owns the OS permission prompt when the switch turns on.
 function MobileReminderCard({ S, update, toast }) {
+  const [overlay, setOverlay] = useState({ granted: false, enabled: true })
+
+  useEffect(() => {
+    let alive = true
+    const syncOverlay = () => getOverlayStatus().then(st => { if (alive && st) setOverlay(st) })
+    syncOverlay()
+    const onVis = () => { if (document.visibilityState === 'visible') syncOverlay() }
+    document.addEventListener('visibilitychange', onVis)
+    window.addEventListener('focus', onVis)
+    return () => {
+      alive = false
+      document.removeEventListener('visibilitychange', onVis)
+      window.removeEventListener('focus', onVis)
+    }
+  }, [])
+
+  const toggleOverlay = async () => {
+    const st = await getOverlayStatus()
+    if (!st.granted) {
+      await requestOverlayPermission()
+      toast(t('Allow Display over other apps to float timer'))
+      return
+    }
+    const res = await setOverlayEnabled(!st.enabled)
+    setOverlay({ granted: true, enabled: !!res.enabled })
+    toast(t(res.enabled ? 'Floating timer on' : 'Floating timer off'))
+  }
+
   const setReminder = patch => update(s => { s.reminder = { ...(s.reminder || DEF.reminder), ...patch, tz: localTZ() } })
   const toggle = async () => {
     const on = !S.reminder?.on
@@ -310,6 +338,14 @@ function MobileReminderCard({ S, update, toast }) {
   return (
     <Section title={t('Notifications')}
       footer={S.reminder?.on ? t('Reminds you at this time on days that have a routine planned.') : null}>
+      <Row
+        icon="clock"
+        iconTint="var(--acc)"
+        title={t('Floating timer overlay')}
+        subtitle={!overlay.granted ? t('Tap to allow Display over other apps') : overlay.enabled ? t('Shows draggable timer pill outside app') : t('Off — uses notification shade only')}
+      >
+        <Switch checked={!!(overlay.granted && overlay.enabled)} onChange={toggleOverlay} />
+      </Row>
       <Row icon="calendar" iconTint="var(--orange)" title={t('Workout day reminder')}>
         <Switch checked={!!S.reminder?.on} onChange={toggle} />
       </Row>

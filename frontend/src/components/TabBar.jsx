@@ -3,6 +3,9 @@ import { useStore } from '../store/useStore.js'
 import { effectiveRoutine } from '../lib/history.js'
 import { todayISO } from '../lib/format.js'
 import { t } from '../lib/i18n.js'
+import { useThemeAccent } from '../lib/theme.js'
+import { LiquidGlass, liquidChromeMaterial } from './ui/liquid-glass'
+import { cn } from '../lib/utils'
 import Icon from './Icon.jsx'
 
 export default function TabBar({ onStart }) {
@@ -11,6 +14,7 @@ export default function TabBar({ onStart }) {
   const S = useStore(s => s.S)
   const user = useStore(s => s.user)
   const isGuest = useStore(s => s.isGuest())
+  const { accentHex, onAccentHex } = useThemeAccent()
   if (!user && !isGuest) return null
   const cur = loc.pathname.split('/')[1] || 'home'
   const on = k => cur === k || (cur === 'history' && k === 'stats') || (cur === 'settings' && k === 'home')
@@ -29,15 +33,29 @@ export default function TabBar({ onStart }) {
   )
 
   return (
-    <nav id="tabbar">
-      <Tab k="home" icon="house" to="/home" label={t('Home')} />
-      <Tab k="plan" icon="calendar" to="/plan" label={t('Plan')} />
-      <button className={'start' + (S.active ? ' rec' : '')} onClick={startWorkout}>
-        <span className="cir"><Icon name={S.active ? 'play' : 'dumbbell'} /></span>
-        <span>{S.active ? t('Resume') : t('Start')}</span>
-      </button>
-      <Tab k="stats" icon="chart" to="/stats" label={t('Stats')} />
-      <Tab k="library" icon="list" to="/library" label={t('Exercises')} />
-    </nav>
+    <div className="og-dock-wrap">
+      <LiquidGlass
+        id="tabbar"
+        className={cn(liquidChromeMaterial, 'og-dock rounded-full')}
+        lens={{ frost: 18, refraction: 14, bezel: 20, chroma: 0.45, edgeHighlight: 0.88 }}
+      >
+        <Tab k="home" icon="house" to="/home" label={t('Home')} />
+        <Tab k="plan" icon="calendar" to="/plan" label={t('Plan')} />
+        <button className={'start' + (S.active ? ' rec' : '')} onClick={startWorkout}>
+          <span
+            className="cir"
+            style={{
+              backgroundColor: S.active ? '#ff9f0a' : accentHex,
+              color: S.active ? '#000000' : onAccentHex,
+            }}
+          >
+            <Icon name={S.active ? 'play' : 'dumbbell'} />
+          </span>
+          <span>{S.active ? t('Resume') : t('Start')}</span>
+        </button>
+        <Tab k="stats" icon="chart" to="/stats" label={t('Stats')} />
+        <Tab k="library" icon="list" to="/library" label={t('Exercises')} />
+      </LiquidGlass>
+    </div>
   )
 }

@@ -1,8 +1,9 @@
 import { create } from 'zustand'
-import { uid } from '../lib/format.js'
+import { uid, toTitleCase } from '../lib/format.js'
 import { beep, vibrate } from '../lib/sound.js'
 import { api } from '../lib/api.js'
 import { t } from '../lib/i18n.js'
+import { sileo } from 'sileo'
 import { useStore } from './useStore.js'
 import { scheduleRestNotification, addRestNotification, cancelRestNotification, initMobileNotifications } from '../lib/mobile.js'
 
@@ -12,6 +13,7 @@ const pushRestTimer = sec => { if (useStore.getState().user) api('/api/push/rest
 const cancelPushRestTimer = () => { if (useStore.getState().user) api('/api/push/rest-timer/cancel', { method: 'POST', body: '{}' }).catch(() => {}) }
 
 let toastTm = null
+let toastSeq = 0
 let timerInt = null
 let timerTick = null
 let workInt = null
@@ -23,6 +25,9 @@ export const useUI = create((set, get) => ({
   toastMsg: '',
   timer: null,         // rest countdown between sets — { left, total, endsAt, meta }
   work: null,          // work countdown DURING a timed set (issue #16) — { left, total, endsAt, label }
+  timerMinimized: false,
+
+  setTimerMinimized(v) { set({ timerMinimized: !!v }) },
 
   openSheet(render, { kind = 'sheet', locked = false } = {}) {
     const id = uid()
@@ -34,15 +39,24 @@ export const useUI = create((set, get) => ({
   closeAll() { set({ sheets: [] }) },
 
   toast(msg) {
-    set({ toastMsg: msg })
+    const title = toTitleCase(msg)
+    set({ toastMsg: title })
     clearTimeout(toastTm)
-    toastTm = setTimeout(() => set({ toastMsg: '' }), 2200)
+    toastTm = setTimeout(() => set({ toastMsg: '' }), 2400)
+    if (typeof document !== 'undefined' && title) {
+      const id = 'og-toast-' + (++toastSeq)
+      const lower = String(msg).toLowerCase()
+      const opts = { id, title, duration: 2600, position: 'top-center' }
+      if (/(fail|error|could not|invalid|required|empty)/.test(lower)) sileo.error(opts)
+      else if (/(copied|saved|created|added|done|imported|exported|restored|started|rest over|welcome)/.test(lower)) sileo.success(opts)
+      else sileo.info(opts)
+    }
   },
 
   startRest(sec, meta = {}) {
     get().stopRest()
     const endsAt = Date.now() + sec * 1000
-    set({ timer: { left: sec, total: sec, endsAt, meta } })
+    set({ timer: { left: sec, total: sec, endsAt, meta }, timerMinimized: false })
     pushRestTimer(sec)
     const accentKey = useStore.getState().S?.accent || 'lime'
     scheduleRestNotification(sec, { ...meta, accent: accentKey })
@@ -78,7 +92,7 @@ export const useUI = create((set, get) => ({
     if (timerTick) document.removeEventListener('visibilitychange', timerTick); timerTick = null
     if (get().timer) cancelPushRestTimer()
     if (!fromNative) cancelRestNotification()
-    set({ timer: null })
+    set({ timer: null, timerMinimized: false })
   },
   syncRestFromNative(st) {
     if (!st || !st.running) {

@@ -46,6 +46,19 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onResume() {
         super.onResume();
+        RestTimerManager.getInstance(this).setAppInForeground(true);
         WorkoutWidgetManager.updateAllWidgets(this);
+    }
+
+    @Override
+    public void onPause() {
+        RestTimerManager.getInstance(this).setAppInForeground(false);
+        super.onPause();
+    }
+
+    @Override
+    public void onDestroy() {
+        RestTimerManager.getInstance(this).setAppInForeground(false);
+        super.onDestroy();
     }
 }

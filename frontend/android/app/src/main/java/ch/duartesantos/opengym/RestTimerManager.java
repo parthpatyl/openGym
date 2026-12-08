@@ -1,10 +1,12 @@
 package ch.duartesantos.opengym;
 
+import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -27,13 +29,17 @@ public class RestTimerManager {
     public static final String ACTION_PLUS_15 = "ch.duartesantos.opengym.ACTION_PLUS_15";
     public static final String ACTION_SKIP = "ch.duartesantos.opengym.ACTION_SKIP";
 
-    private static final String CHANNEL_ID = "opengym_rest_timer_v3";
-    private static final int NOTIFICATION_ID = 200;
+    private static final String CHANNEL_ID = "opengym_rest_timer_v4";
+    public static final int NOTIFICATION_ID = 200;
+    private static final String PREFS_NAME = "opengym_timer_prefs";
+    private static final String KEY_OVERLAY_ENABLED = "overlay_enabled";
 
     private static RestTimerManager instance;
     private final Context context;
     private final NotificationManager notificationManager;
+    private final SharedPreferences prefs;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final FloatingTimerOverlay floatingOverlay;
 
     private long endsAtMs = 0;
     private int totalDurationSec = 0;
@@ -41,6 +47,7 @@ public class RestTimerManager {
     private String setInfo = "";
     private String accentColor = "#30D158";
     private boolean isRunning = false;
+    private volatile boolean appInForeground = true;
 
     public interface RestActionListener {
         void onAction(String actionId);
@@ -57,7 +64,58 @@ public class RestTimerManager {
     private RestTimerManager(Context ctx) {
         this.context = ctx;
         this.notificationManager = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        this.prefs = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        this.floatingOverlay = new FloatingTimerOverlay(ctx, new FloatingTimerOverlay.Callbacks() {
+            @Override
+            public void onMinus15() {
+                addSeconds(-15);
+                notifyActionListener("minus15");
+            }
+
+            @Override
+            public void onPlus15() {
+                addSeconds(15);
+                notifyActionListener("plus15");
+            }
+
+            @Override
+            public void onSkip() {
+                stop();
+                notifyActionListener("skip");
+            }
+
+            @Override
+            public void onMinimizedChanged(boolean minimized) {
+                notifyActionListener(minimized ? "minimized" : "expanded");
+            }
+        });
         createNotificationChannel();
+    }
+
+    public boolean isOverlayEnabled() {
+        return prefs.getBoolean(KEY_OVERLAY_ENABLED, true);
+    }
+
+    public void setOverlayEnabled(boolean enabled) {
+        prefs.edit().putBoolean(KEY_OVERLAY_ENABLED, enabled).apply();
+        if (!enabled) {
+            floatingOverlay.hide();
+        } else if (isRunning && !appInForeground) {
+            syncFloatingOverlay();
+        }
+    }
+
+    public void setOverlayMinimized(boolean minimized) {
+        floatingOverlay.setMinimized(minimized);
+    }
+
+    public synchronized void setAppInForeground(boolean foreground) {
+        this.appInForeground = foreground;
+        if (foreground) {
+            floatingOverlay.hide();
+        } else if (isRunning) {
+            syncFloatingOverlay();
+        }
     }
 
     public void setActionListener(RestActionListener l) {
@@ -72,13 +130,16 @@ public class RestTimerManager {
 
     private void createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                notificationManager.deleteNotificationChannel("opengym_rest_timer_v3");
+            } catch (Exception ignored) {}
             NotificationChannel channel = new NotificationChannel(
                     CHANNEL_ID,
                     "Rest Timer",
-                    NotificationManager.IMPORTANCE_HIGH
+                    NotificationManager.IMPORTANCE_LOW
             );
             channel.setDescription("Workout rest timer notification widget");
-            channel.setShowBadge(true);
+            channel.setShowBadge(false);
             channel.setSound(null, null);
             channel.enableVibration(false);
             channel.setLockscreenVisibility(android.app.Notification.VISIBILITY_PUBLIC);
@@ -99,6 +160,7 @@ public class RestTimerManager {
         this.isRunning = true;
 
         android.util.Log.d("RestTimer", "start() called: seconds=" + seconds + ", ex=" + exerciseName + ", set=" + setInfo + ", accent=" + accentColor);
+        RestTimerService.start(context);
         handler.removeCallbacks(tickRunnable);
         handler.post(tickRunnable);
     }
@@ -108,24 +170,46 @@ public class RestTimerManager {
         this.endsAtMs += (delta * 1000L);
         int remaining = getRemainingSeconds();
         if (remaining <= 0) {
-            stop();
-            triggerCompletionAlert();
-            notifyActionListener("completed");
+            completeRestTimer();
             return;
         }
         if (remaining > totalDurationSec) {
             totalDurationSec = remaining;
         }
         updateNotification();
+        if (!appInForeground) {
+            syncFloatingOverlay();
+        }
     }
 
     public synchronized void stop() {
+        this.isRunning = false;
+        handler.removeCallbacks(tickRunnable);
+        floatingOverlay.hide();
+        try {
+            notificationManager.cancel(NOTIFICATION_ID);
+        } catch (Exception ignored) {}
+        RestTimerService.stop(context);
+        WorkoutWidgetManager.updateAllWidgets(context);
+    }
+
+    private synchronized void completeRestTimer() {
         this.isRunning = false;
         handler.removeCallbacks(tickRunnable);
         try {
             notificationManager.cancel(NOTIFICATION_ID);
         } catch (Exception ignored) {}
         WorkoutWidgetManager.updateAllWidgets(context);
+        triggerCompletionAlert();
+        notifyActionListener("completed");
+
+        int themeColor = parseAccentColor();
+        if (!appInForeground && isOverlayEnabled() && FloatingTimerOverlay.canDraw(context)) {
+            floatingOverlay.showCompletion(themeColor, () -> RestTimerService.stop(context));
+        } else {
+            floatingOverlay.hide();
+            RestTimerService.stop(context);
+        }
     }
 
     public synchronized boolean isRunning() {
@@ -164,12 +248,13 @@ public class RestTimerManager {
             if (!isRunning) return;
             int remaining = getRemainingSeconds();
             if (remaining <= 0) {
-                stop();
-                triggerCompletionAlert();
-                notifyActionListener("completed");
+                completeRestTimer();
                 return;
             }
             updateNotification();
+            if (!appInForeground) {
+                syncFloatingOverlay();
+            }
             WorkoutWidgetManager.updateAllWidgets(context);
             handler.postDelayed(this, 1000);
         }
@@ -271,7 +356,31 @@ public class RestTimerManager {
         return luminance > 0.5 ? Color.BLACK : Color.WHITE;
     }
 
-    private void updateNotification() {
+    private int parseAccentColor() {
+        int themeColor = Color.parseColor("#30D158");
+        try {
+            if (accentColor != null && !accentColor.isEmpty()) {
+                themeColor = Color.parseColor(accentColor);
+            }
+        } catch (Exception ignored) {}
+        return themeColor;
+    }
+
+    private void syncFloatingOverlay() {
+        if (!isRunning || !isOverlayEnabled() || !FloatingTimerOverlay.canDraw(context)) {
+            floatingOverlay.hide();
+            return;
+        }
+        int remaining = getRemainingSeconds();
+        String timeStr = String.format("%d:%02d", remaining / 60, remaining % 60);
+        int progress = totalDurationSec > 0 ? Math.min(100, Math.max(0, (remaining * 100) / totalDurationSec)) : 0;
+        String formattedExercise = toTitleCase(exerciseName);
+        String statusText = remaining <= 5 ? "Get Ready!" : remaining <= 20 ? "Almost Time" : "Resting";
+        int themeColor = parseAccentColor();
+        floatingOverlay.showOrUpdate(timeStr, statusText, formattedExercise, setInfo, progress, themeColor);
+    }
+
+    public Notification buildCurrentNotification() {
         int remaining = getRemainingSeconds();
         int minutes = remaining / 60;
         int seconds = remaining % 60;
@@ -299,12 +408,7 @@ public class RestTimerManager {
         Intent skipIntent = new Intent(context, RestTimerReceiver.class).setAction(ACTION_SKIP);
         PendingIntent skipPending = PendingIntent.getBroadcast(context, 3, skipIntent, flags);
 
-        int themeColor = Color.parseColor("#30D158");
-        try {
-            if (accentColor != null && !accentColor.isEmpty()) {
-                themeColor = Color.parseColor(accentColor);
-            }
-        } catch (Exception ignored) {}
+        int themeColor = parseAccentColor();
 
         int skipTextColor = getContrastTextColor(themeColor);
         Bitmap skipPillBmpExpanded = createPillBitmap(themeColor, 96, 40, 20);
@@ -356,10 +460,14 @@ public class RestTimerManager {
                 .setOnlyAlertOnce(true)
                 .setColor(themeColor)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                .setPriority(NotificationCompat.PRIORITY_HIGH);
+                .setPriority(NotificationCompat.PRIORITY_LOW);
 
+        return builder.build();
+    }
+
+    private void updateNotification() {
         try {
-            notificationManager.notify(NOTIFICATION_ID, builder.build());
+            notificationManager.notify(NOTIFICATION_ID, buildCurrentNotification());
         } catch (Exception ex) {
             android.util.Log.e("RestTimer", "Error posting notification", ex);
         }

@@ -45,3 +45,11 @@ export const localTZ = () => { try { return Intl.DateTimeFormat().resolvedOption
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7)
 export const ACCENTS = { lime: '#30d158', sky: '#0a84ff', orange: '#ff9f0a', violet: '#bf5af2', pink: '#ff375f', red: '#ff453a', teal: '#40c8e0', gold: '#ffd60a' }
+
+// Smart Title Case for toast headers & notification labels while preserving units/acronyms (15s, 1RM, PR).
+export function toTitleCase(str) {
+  return String(str || '').replace(/\S+/g, word => {
+    if (/^[0-9]+([a-z]{0,3}|[%])$/i.test(word) || /^[A-Z0-9]{2,}$/.test(word)) return word
+    return word.replace(/[A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u00FF]/, c => c.toUpperCase())
+  })
+}

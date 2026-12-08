@@ -173,6 +173,34 @@ export async function getNativeRestState() {
   } catch (e) { return null }
 }
 
+export async function getOverlayStatus() {
+  if (!MOBILE || !RestTimerNative) return { granted: false, enabled: false }
+  try {
+    return await RestTimerNative.canDrawOverlays()
+  } catch (e) { return { granted: false, enabled: false } }
+}
+
+export async function requestOverlayPermission() {
+  if (!MOBILE || !RestTimerNative) return { granted: false }
+  try {
+    return await RestTimerNative.requestOverlayPermission()
+  } catch (e) { return { granted: false } }
+}
+
+export async function setOverlayEnabled(enabled) {
+  if (!MOBILE || !RestTimerNative) return { enabled: false }
+  try {
+    return await RestTimerNative.setOverlayEnabled({ enabled: !!enabled })
+  } catch (e) { return { enabled: false } }
+}
+
+export async function setOverlayMinimized(minimized) {
+  if (!MOBILE || !RestTimerNative) return
+  try {
+    await RestTimerNative.setOverlayMinimized({ minimized: !!minimized })
+  } catch (e) { /* ignore */ }
+}
+
 // Scheduled ongoing rest timer notification widget
 export async function scheduleRestNotification(seconds, meta = {}) {
   if (!MOBILE || !RestTimerNative) return

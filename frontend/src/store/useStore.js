@@ -169,6 +169,10 @@ export const useStore = create((set, get) => {
         } catch (e) {
           // ignore error to ensure app boots into guest mode
         }
+        if (DEMO && !hasData(get().S) && !localStorage.getItem(DEMO_SEEDED)) {
+          localStorage.setItem(DEMO_SEEDED, '1')
+          await get().resetDemo()
+        }
         get().setGuest(true)
         syncReminder(get().S)
         set({ ready: true })

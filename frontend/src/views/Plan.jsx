@@ -134,8 +134,8 @@ function SwipeableRoutineItem({ routine, onNavigate, onDelete, onArchive, onRest
           transform: `translateX(${offset}px)`,
           transition: swiping ? 'none' : 'transform 0.22s ease-out',
           opacity: isArchived ? 0.65 : 1,
-          background: 'var(--card, #1c1c1e)',
-          borderRadius: 12
+          background: 'var(--bg-el)',
+          borderRadius: 18
         }}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
@@ -293,9 +293,9 @@ export default function Plan() {
                 className="item"
                 style={{
                   padding: '10px 14px',
-                  borderRadius: 12,
-                  background: 'var(--card, #1c1c1e)',
-                  border: '1px dashed var(--sep, #333)',
+                  borderRadius: 18,
+                  background: 'var(--surface)',
+                  border: '1px dashed var(--glass-border-strong)',
                   cursor: 'pointer'
                 }}
                 onClick={() => setShowArchived(v => !v)}

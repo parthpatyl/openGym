@@ -1,32 +1,32 @@
-// openGym control set.
+// openGym control set — Liquid UI (liquidcomponents.xyz) edition.
 //
-// Every input in the app is built here rather than styled on top of a native
-// widget. Native controls are the single loudest "unfinished" tell: a checkbox
-// renders blue on iOS and grey on Android, a range slider paints its own white
-// track that no theme reaches, and a <select> opens a system list that ignores
-// dark mode entirely. Rebuilding them means one visual language and one focus
-// treatment across every platform.
-//
-// Shared rules:
-//   · every control is driven by (value, onChange) — no internal source of truth
-//   · hit targets are ≥44px even when the painted control is smaller
-//   · :active gives a scale/tint response so touch feels acknowledged
-//   · focus-visible draws a ring; pointer interaction never does
+// Tier 1 (Cards & Lists): lightweight GPU CSS frosted glass for 60fps scrolling.
+// Tier 2/3 (Buttons, Tabs, Switches, Sliders): liquidcomponents.xyz refraction & springs.
 
-import { useRef, useState, useEffect, useCallback, forwardRef } from 'react'
+import { useRef, useState, forwardRef } from 'react'
 import Icon from './Icon.jsx'
+import { LiquidButton } from './ui/liquid-button'
+import { LiquidSwitch } from './ui/liquid-switch'
+import { LiquidSlider } from './ui/liquid-slider'
+import { LiquidTabs, LiquidTabsList, LiquidTabsTrigger } from './ui/liquid-tabs'
+import { useThemeAccent } from '../lib/theme.js'
+import { cn } from '../lib/utils'
+
+/* ============================ cards ============================ */
+
+export function Card({ children, className = '', ...rest }) {
+  return (
+    <div className={cn('og-glass-card rounded-[22px]', className)} {...rest}>
+      {children}
+    </div>
+  )
+}
 
 /* ============================ text ============================ */
 
-// Numeric input accepting "," as decimal separator — iOS decimal keypads in many
-// locales only offer a comma, and type="number" reports "" for it (value snaps to
-// 0). Keeps a local string draft while focused so partial input like "33," survives.
-// `nullable` is for fields where "nothing entered" and 0 mean different things (RIR: a
-// logged 0 is a set taken to failure). Those clear back to null instead of snapping to 0.
 export function NumberField({ value, onChange, decimal = true, nullable = false, className = '', ...rest }) {
   const [draft, setDraft] = useState(null)
   const committed = useRef(null)
-  // null and undefined are the same "empty" here — a nullable field's key is dropped once cleared.
   if (draft !== null && (committed.current ?? null) !== (value ?? null)) { setDraft(null); committed.current = null }
   const commit = raw => {
     let s = raw.replace(/,/g, '.').replace(/[^0-9.]/g, '')
@@ -51,7 +51,6 @@ export function NumberField({ value, onChange, decimal = true, nullable = false,
   )
 }
 
-// forwardRef so callers can focus it or read its value imperatively
 export const TextField = forwardRef(function TextField({ className = '', ...rest }, ref) {
   return <input ref={ref} className={'field ' + className} {...rest} />
 })
@@ -60,13 +59,24 @@ export function TextArea({ className = '', ...rest }) {
   return <textarea className={'field area ' + className} {...rest} />
 }
 
-export function SearchField({ value, onChange, onClear, ...rest }) {
+export function SearchField({ value, onChange, onClear, className = '', placeholder = 'Search…', ...rest }) {
   return (
-    <div className="searchf">
+    <div className={cn('og-search', className)}>
       <Icon name="magnifier" className="lead" />
-      <input className="field" value={value} onChange={onChange} {...rest} />
+      <input
+        type="search"
+        value={value}
+        placeholder={placeholder}
+        onChange={onChange}
+        {...rest}
+      />
       {!!value && (
-        <button className="clear" onClick={onClear} aria-label="Clear">
+        <button
+          type="button"
+          className="clear"
+          onClick={onClear}
+          aria-label="Clear"
+        >
           <Icon name="xmark" />
         </button>
       )}
@@ -77,39 +87,52 @@ export function SearchField({ value, onChange, onClear, ...rest }) {
 /* ============================ switch ============================ */
 
 export function Switch({ checked, onChange, disabled }) {
+  const { accentHex } = useThemeAccent()
   return (
-    <button
-      role="switch"
-      aria-checked={!!checked}
-      disabled={disabled}
-      className={'sw' + (checked ? ' on' : '')}
-      onClick={() => onChange(!checked)}
-    >
-      <span className="knob" />
-    </button>
+    <LiquidSwitch
+      checked={!!checked}
+      onCheckedChange={v => onChange?.(v)}
+      disabled={!!disabled}
+      tint={accentHex}
+      size="regular"
+    />
   )
 }
 
 /* ============================ segmented ============================ */
 
-// options: [{ value, label, icon? }]  — the selected pill slides between cells.
-export function Segmented({ options, value, onChange, className = '' }) {
-  const i = Math.max(0, options.findIndex(o => o.value === value))
+export function Segmented({ options, value, onChange, className = '', ariaLabel = 'Options' }) {
+  const isInline = className.includes('seg-inline')
+  const valStr = value != null ? String(value) : undefined
+
+  const handleChange = nextStr => {
+    const found = options.find(o => String(o.value) === nextStr)
+    if (found) onChange(found.value)
+  }
+
   return (
-    <div className={'seg ' + className} style={{ '--n': options.length, '--i': i }}>
-      <span className="seg-sel" aria-hidden="true" />
-      {options.map(o => (
-        <button
-          key={o.value}
-          className={o.value === value ? 'on' : ''}
-          aria-pressed={o.value === value}
-          onClick={() => onChange(o.value)}
-        >
-          {o.icon && <Icon name={o.icon} />}
-          {o.label && <span>{o.label}</span>}
-        </button>
-      ))}
-    </div>
+    <LiquidTabs
+      value={valStr}
+      onValueChange={handleChange}
+      className={cn(isInline ? 'w-auto' : 'w-full', className)}
+    >
+      <LiquidTabsList
+        aria-label={ariaLabel}
+        size={isInline ? 'small' : 'regular'}
+        className={cn(isInline ? 'min-w-0' : 'w-full min-w-0')}
+      >
+        {options.map(o => (
+          <LiquidTabsTrigger
+            key={String(o.value)}
+            value={String(o.value)}
+            aria-label={typeof o.label === 'string' && o.label ? o.label : String(o.value)}
+          >
+            {o.icon && <Icon name={o.icon} />}
+            {o.label !== undefined && o.label !== null && o.label !== '' && <span>{o.label}</span>}
+          </LiquidTabsTrigger>
+        ))}
+      </LiquidTabsList>
+    </LiquidTabs>
   )
 }
 
@@ -133,63 +156,21 @@ export function Stepper({ value, step = 1, onChange, decimal = true, className =
 
 /* ============================ slider ============================ */
 
-// Pointer-driven so the fill, track and thumb are all ours — no ::-webkit-*
-// pseudo-elements, which is the only way the control looks identical on every
-// platform and can pick up the accent colour.
 export function Slider({ value, min = 0, max = 100, step = 1, onChange, className = '' }) {
-  const ref = useRef(null)
-  const [drag, setDrag] = useState(false)
-  const pct = Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100))
-
-  const posToValue = useCallback(clientX => {
-    const el = ref.current
-    if (!el) return value
-    const r = el.getBoundingClientRect()
-    const f = Math.min(1, Math.max(0, (clientX - r.left) / r.width))
-    const raw = min + f * (max - min)
-    const snapped = Math.round(raw / step) * step
-    // step can be fractional (0.1) — round away binary noise
-    return Math.min(max, Math.max(min, Math.round(snapped * 1000) / 1000))
-  }, [min, max, step, value])
-
-  useEffect(() => {
-    if (!drag) return
-    const move = e => {
-      e.preventDefault()
-      onChange(posToValue(e.touches ? e.touches[0].clientX : e.clientX))
-    }
-    const up = () => setDrag(false)
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-    window.addEventListener('pointercancel', up)
-    return () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      window.removeEventListener('pointercancel', up)
-    }
-  }, [drag, onChange, posToValue])
-
-  const key = e => {
-    const d = e.key === 'ArrowRight' || e.key === 'ArrowUp' ? step
-      : e.key === 'ArrowLeft' || e.key === 'ArrowDown' ? -step : 0
-    if (!d) return
-    e.preventDefault()
-    onChange(Math.min(max, Math.max(min, Math.round((value + d) * 1000) / 1000)))
-  }
-
+  const { accentHex } = useThemeAccent()
+  const clamped = Math.min(max, Math.max(min, Number(value) || min))
   return (
-    <div
-      ref={ref}
-      className={'sld' + (drag ? ' dragging' : '') + ' ' + className}
-      role="slider"
-      tabIndex={0}
-      aria-valuenow={value} aria-valuemin={min} aria-valuemax={max}
-      data-nodrag                                  /* keeps the sheet from swipe-dismissing */
-      onKeyDown={key}
-      onPointerDown={e => { e.currentTarget.setPointerCapture?.(e.pointerId); setDrag(true); onChange(posToValue(e.clientX)) }}
-    >
-      <span className="sld-track"><span className="sld-fill" style={{ width: pct + '%' }} /></span>
-      <span className="sld-knob" style={{ left: pct + '%' }} />
+    <div data-nodrag className={cn('w-full py-1', className)}>
+      <LiquidSlider
+        value={[clamped]}
+        min={min}
+        max={max}
+        step={step}
+        onValueChange={([v]) => onChange?.(v)}
+        tint={accentHex}
+        size="regular"
+        className="w-full"
+      />
     </div>
   )
 }
@@ -199,11 +180,12 @@ export function Slider({ value, min = 0, max = 100, step = 1, onChange, classNam
 export function Check({ checked, onChange, className = '', size }) {
   return (
     <button
+      type="button"
       role="checkbox"
       aria-checked={!!checked}
-      className={'chk' + (checked ? ' on' : '') + ' ' + className}
-      style={size ? { width: size, height: size } : null}
-      onClick={() => onChange(!checked)}
+      className={cn('og-chk', checked && 'on', className)}
+      style={size ? { width: size, height: size } : undefined}
+      onClick={() => onChange?.(!checked)}
     >
       <Icon name="check" />
     </button>
@@ -212,9 +194,6 @@ export function Check({ checked, onChange, className = '', size }) {
 
 /* ============================ grouped list ============================ */
 
-// The inset-grouped list is the app's main structural primitive: a titled
-// section holding rows separated by hairlines that stop short of the leading
-// edge, so the icon column reads as a continuous rail.
 export function Section({ title, footer, children, className = '' }) {
   return (
     <section className={'sect ' + className}>
@@ -244,10 +223,6 @@ export function Row({ icon, iconTint, title, subtitle, value, accessory = 'none'
 
 /* ============================ picker ============================ */
 
-// Replaces <select>. A native select opens a system list that ignores the app's
-// theme entirely — on dark mode it flashes a white sheet — and can't show more
-// than a bare label per option. This opens our own sheet with a checkmark on the
-// current value, which is also how iOS itself handles a long option list.
 export function SelectRow({ icon, iconTint, title, value, options, onChange, sheetTitle }) {
   const cur = options.find(o => o.value === value)
   const open = () => {
@@ -274,8 +249,6 @@ export function SelectRow({ icon, iconTint, title, value, options, onChange, she
   )
 }
 
-// Late import keeps this module free of a cycle at load time (useUI pulls in the
-// store, which pulls in helpers that import controls).
 let _ui = null
 export function bindUI(store) { _ui = store }
 function require_ui() {
@@ -285,12 +258,84 @@ function require_ui() {
 
 /* ============================ buttons ============================ */
 
-export function Button({ variant = 'plain', size, icon, trailingIcon, children, className = '', ...rest }) {
-  return (
-    <button className={`btn ${variant}${size ? ' ' + size : ''} ${className}`} {...rest}>
+export function Button({ variant = 'plain', size, icon, trailingIcon, children, className = '', style, ...rest }) {
+  const { accentHex, onAccentHex } = useThemeAccent()
+
+  if (variant === 'ghost' || variant === 'plain' || size === 'xs') {
+    return (
+      <button className={`btn ${variant}${size ? ' ' + size : ''} ${className}`} style={style} {...rest}>
+        {icon && <Icon name={icon} />}
+        {children && <span>{children}</span>}
+        {trailingIcon && <Icon name={trailingIcon} />}
+      </button>
+    )
+  }
+
+  const liquidSize = size === 'sm' ? 'small' : size === 'lg' ? 'large' : 'regular'
+  const widthCls = size ? '' : 'w-full'
+
+  const content = (
+    <span className="inline-flex items-center justify-center gap-2">
       {icon && <Icon name={icon} />}
       {children && <span>{children}</span>}
       {trailingIcon && <Icon name={trailingIcon} />}
-    </button>
+    </span>
+  )
+
+  if (variant === 'primary') {
+    return (
+      <LiquidButton
+        variant="primary"
+        size={liquidSize}
+        tint={accentHex}
+        className={cn(widthCls, className)}
+        style={{ color: onAccentHex, ...style }}
+        {...rest}
+      >
+        {content}
+      </LiquidButton>
+    )
+  }
+
+  if (variant === 'danger') {
+    return (
+      <LiquidButton
+        variant="destructive"
+        size={liquidSize}
+        errorTint="#ff453a"
+        className={cn(widthCls, className)}
+        style={style}
+        {...rest}
+      >
+        {content}
+      </LiquidButton>
+    )
+  }
+
+  if (variant === 'tinted') {
+    return (
+      <LiquidButton
+        variant="glass"
+        size={liquidSize}
+        tint={accentHex}
+        className={cn(widthCls, className)}
+        style={{ color: accentHex, ...style }}
+        {...rest}
+      >
+        {content}
+      </LiquidButton>
+    )
+  }
+
+  return (
+    <LiquidButton
+      variant="glass"
+      size={liquidSize}
+      className={cn(widthCls, className)}
+      style={style}
+      {...rest}
+    >
+      {content}
+    </LiquidButton>
   )
 }

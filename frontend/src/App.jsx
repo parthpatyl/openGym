@@ -30,10 +30,12 @@ bindUI(useUI)   // lets the shared controls open sheets without importing the st
 
 function applyPrefs(theme, accent) {
   const de = document.documentElement
-  de.dataset.theme = theme === 'light' ? 'light' : 'dark'
+  const isLight = theme === 'light'
+  de.dataset.theme = isLight ? 'light' : 'dark'
+  de.classList.toggle('dark', !isLight)
   de.dataset.accent = ACCENTS[accent] ? accent : 'lime'
   const meta = document.querySelector('meta[name="theme-color"]')
-  if (meta) meta.content = de.dataset.theme === 'light' ? '#f2f2f7' : '#000000'
+  if (meta) meta.content = isLight ? '#edf0f7' : '#050609'
 }
 
 function Shell() {
@@ -157,9 +159,19 @@ function Shell() {
 
   return (
     <>
+      <div className="glass-backdrop" aria-hidden="true">
+        <div className="glass-backdrop-glow" />
+      </div>
       {/* keyed on the route: a view that throws is contained, and switching tabs
           re-mounts the boundary, so the tab bar is always a way out */}
-      <div id="app" className="vfade" key={loc.pathname}>
+      <div
+        id="app"
+        className="vfade"
+        key={loc.pathname}
+        onContextMenu={e => {
+          if (!e.target?.closest?.('input, textarea')) e.preventDefault()
+        }}
+      >
         <ErrorBoundary>
           {!authed ? <Login /> : (
             <Routes>

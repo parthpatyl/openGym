@@ -12,7 +12,7 @@ import { api } from '../lib/api.js'
 import Media from '../components/Media.jsx'
 import { startFlow, exercisePicker, exConfigSheet, exerciseDetailSheet, topWeightSheet, finishWorkout, workoutCompleteSheet, confirmSheet } from '../sheets.jsx'
 import Icon from '../components/Icon.jsx'
-import { Button, Check, NumberField } from '../components/ui.jsx'
+import { Button, Card, Check, NumberField } from '../components/ui.jsx'
 import { nextPrescription, applyPrescription } from '../lib/progression.js'
 import { glyphOf } from '../lib/glyphs.js'
 
@@ -25,14 +25,14 @@ function StartChooser() {
   const others = S.routines.filter(r => r !== todayR && !r.archived)
   return <div className="narrow">
     <div className="hdr"><div><h1>{t('Start workout')}</h1><div className="sub">{t(DAYN[new Date().getDay()])} — {todayR ? t('today is {0}', todayR.name) : t('rest day, but no one’s stopping you')}</div></div></div>
-    {todayR && <div className="card" style={{ borderColor: 'var(--acc)' }}>
+    {todayR && <Card style={{ borderColor: 'var(--acc-line)' }}>
       <h2 className="accent">{t("Today's plan")}{todayOvr ? ' · ' + t('rescheduled') : ''}</h2>
       <div className="row between" style={{ marginBottom: 12 }}>
         <div><div className="big">{todayR.name}</div><div className="muted small">{exCount(todayR.ex.length)}</div></div>
         <span className="lrow-i" style={{ width: 38, height: 38, borderRadius: 9, fontSize: 22 }}><Icon name={glyphOf(todayR.emoji)} /></span>
       </div>
       <Button variant="primary" icon="play" onClick={() => startFlow(todayR.id)}>{t('Start {0}', todayR.name)}</Button>
-    </div>}
+    </Card>}
     {others.length > 0 && <><h4 className="sec">{t('Other routines')}</h4>
       <div className="list">{others.map(r => <div key={r.id} className="item" onClick={() => startFlow(r.id)}>
         <span className="lrow-i"><Icon name={glyphOf(r.emoji)} /></span>
@@ -54,49 +54,52 @@ function Elapsed({ start }) {
   return <span>{t}</span>
 }
 
-/* ---------- inline strength sparkline ---------- */
-function ExerciseSparkline({ workouts, exerciseId, unit, onDetails }) {
-  const points = (workouts || [])
-    .filter(w => (w.entries || []).some(e => e.id === exerciseId))
-    .slice(-7)
-    .map(w => {
-      const ent = w.entries.find(e => e.id === exerciseId)
-      const topW = Math.max(0, ...((ent?.sets || []).filter(s => s.done).map(s => s.w || 0)))
-      return { d: w.d, w: topW }
-    })
-    .filter(p => p.w > 0)
-
-  if (points.length < 2) return null
-
+/* ---------- stackable exercise GIF + strength curve card ---------- */
+function StrengthCurvePanel({ ex, points, unit, compact, onDetails }) {
   const min = Math.min(...points.map(p => p.w))
   const max = Math.max(...points.map(p => p.w))
   const range = max - min || 1
-  const w = 260, h = 32, pad = 4
-  const coords = points.map((p, i) => {
+  const w = 280, h = compact ? 64 : 112, pad = 8
+  const pts = points.map((p, i) => {
     const x = pad + (i / (points.length - 1)) * (w - 2 * pad)
     const y = h - pad - ((p.w - min) / range) * (h - 2 * pad)
-    return `${x.toFixed(1)},${y.toFixed(1)}`
-  }).join(' ')
-
+    return { x, y, p }
+  })
+  const coords = pts.map(pt => `${pt.x.toFixed(1)},${pt.y.toFixed(1)}`).join(' ')
+  const areaCoords = `${pts[0].x.toFixed(1)},${h - pad} ${coords} ${pts[pts.length - 1].x.toFixed(1)},${h - pad}`
   const delta = points[points.length - 1].w - points[0].w
   const deltaSign = delta > 0 ? '+' : ''
+  const latest = points[points.length - 1].w
 
   return (
-    <div
-      className="card"
-      style={{ padding: '6px 10px', margin: '4px 0 8px', background: 'var(--surface-2)', cursor: 'pointer' }}
-      onClick={onDetails}
-    >
-      <div className="row between small dim" style={{ marginBottom: 2 }}>
-        <span className="row" style={{ gap: 4, fontSize: 11, fontWeight: 500 }}>
-          <Icon name="chartLine" size={12} style={{ color: 'var(--acc)' }} />
-          {t('Strength curve')} ({points.length} {t('sessions')})
-        </span>
-        <span style={{ fontSize: 11, fontWeight: 600, color: delta >= 0 ? 'var(--acc)' : 'var(--red)' }}>
-          {deltaSign}{fmtNum(delta)} {unit}
-        </span>
+    <div className={'ex-curve-card' + (compact ? ' compact' : '')}>
+      <div className="row between" style={{ paddingRight: 86 }}>
+        <div>
+          <div className="row" style={{ gap: 5, fontSize: 12, fontWeight: 600, color: 'var(--label)' }}>
+            <Icon name="chartLine" size={13} style={{ color: 'var(--acc)' }} />
+            <span>{t('Strength curve')}</span>
+          </div>
+          <div className="dim" style={{ fontSize: 11, marginTop: 2 }}>
+            {points.length} {t('sessions')} · {t('Best:')} {fmtNum(max)} {unit}
+          </div>
+        </div>
+        <div style={{ textAlign: 'right' }}>
+          <div style={{ fontSize: 18, fontWeight: 700, letterSpacing: '-.02em', lineHeight: 1.1 }}>
+            {fmtNum(latest)} <span className="muted" style={{ fontSize: 11, fontWeight: 500 }}>{unit}</span>
+          </div>
+          <div style={{ fontSize: 11, fontWeight: 600, color: delta >= 0 ? 'var(--acc)' : 'var(--red)' }}>
+            {deltaSign}{fmtNum(delta)} {unit}
+          </div>
+        </div>
       </div>
-      <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 26, overflow: 'visible' }}>
+      <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: compact ? 58 : 104, overflow: 'visible', margin: '6px 0 4px' }}>
+        <defs>
+          <linearGradient id={`sg-${ex.id}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="var(--acc)" stopOpacity="0.28" />
+            <stop offset="100%" stopColor="var(--acc)" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <polygon fill={`url(#sg-${ex.id})`} points={areaCoords} />
         <polyline
           fill="none"
           stroke="var(--acc)"
@@ -105,12 +108,110 @@ function ExerciseSparkline({ workouts, exerciseId, unit, onDetails }) {
           strokeLinejoin="round"
           points={coords}
         />
-        {points.map((p, i) => {
-          const x = pad + (i / (points.length - 1)) * (w - 2 * pad)
-          const y = h - pad - ((p.w - min) / range) * (h - 2 * pad)
-          return <circle key={i} cx={x} cy={y} r={i === points.length - 1 ? 3.5 : 2} fill={i === points.length - 1 ? 'var(--acc)' : 'var(--surface-3)'} />
-        })}
+        {pts.map((pt, i) => (
+          <circle
+            key={i}
+            cx={pt.x}
+            cy={pt.y}
+            r={i === pts.length - 1 ? 4 : 2.3}
+            fill={i === pts.length - 1 ? 'var(--acc)' : 'var(--label-3)'}
+          />
+        ))}
       </svg>
+      <div className="row between" style={{ marginTop: 2 }}>
+        <span className="dim" style={{ fontSize: 11 }}>{fmtDate(points[0].d)} → {fmtDate(points[points.length - 1].d)}</span>
+        <Button size="xs" variant="ghost" onClick={e => { e.stopPropagation(); onDetails() }}>{t('Details')}</Button>
+      </div>
+    </div>
+  )
+}
+
+function ExerciseMediaStack({ ex, workouts, unit, compact, onDetails }) {
+  const [front, setFront] = useState('gif')
+  const swipeRef = useRef(null)
+
+  useEffect(() => { setFront('gif') }, [ex.id])
+
+  const points = (workouts || [])
+    .filter(w => (w.entries || []).some(e => e.id === ex.id))
+    .slice(-7)
+    .map(w => {
+      const ent = w.entries.find(e => e.id === ex.id)
+      const topW = Math.max(0, ...((ent?.sets || []).filter(s => s.done).map(s => s.w || 0)))
+      return { d: w.d, w: topW }
+    })
+    .filter(p => p.w > 0)
+
+  const hasGif = !!ex?.gif
+  const hasCurve = points.length >= 2
+  if (!hasGif && !hasCurve) return null
+
+  const stackable = hasGif && hasCurve
+  const activeView = !hasGif ? 'curve' : !hasCurve ? 'gif' : front
+  const flip = () => {
+    if (!stackable) return
+    haptic('light')
+    setFront(v => (v === 'gif' ? 'curve' : 'gif'))
+  }
+
+  const delta = hasCurve ? points[points.length - 1].w - points[0].w : 0
+  const deltaSign = delta > 0 ? '+' : ''
+
+  const onPointerDown = e => {
+    if (!stackable) return
+    swipeRef.current = { x: e.clientX, y: e.clientY }
+  }
+  const onPointerUp = e => {
+    if (!stackable || !swipeRef.current) return
+    const dx = e.clientX - swipeRef.current.x
+    const dy = e.clientY - swipeRef.current.y
+    swipeRef.current = null
+    if (Math.abs(dx) > 42 && Math.abs(dx) > Math.abs(dy) * 1.3) flip()
+  }
+
+  return (
+    <div
+      className={'ex-deck' + (stackable ? ' has-back' : '')}
+      onPointerDown={onPointerDown}
+      onPointerUp={onPointerUp}
+      onPointerCancel={() => { swipeRef.current = null }}
+    >
+      {stackable && (
+        <div
+          className="ex-deck-back"
+          role="button"
+          tabIndex={0}
+          aria-label={activeView === 'gif' ? t('Show strength curve') : t('Show exercise demo')}
+          onClick={flip}
+          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip() } }}
+        >
+          <span className="row" style={{ gap: 5 }}>
+            <Icon name={activeView === 'gif' ? 'chartLine' : 'play'} size={12} style={{ color: 'var(--acc)' }} />
+            <span>{activeView === 'gif' ? `${t('Strength curve')} (${points.length})` : t('Exercise demo')}</span>
+          </span>
+          <span style={{ color: activeView === 'gif' ? (delta >= 0 ? 'var(--acc)' : 'var(--red)') : 'var(--label-2)', fontWeight: 600 }}>
+            {activeView === 'gif' ? `${deltaSign}${fmtNum(delta)} ${unit}` : t('Tap')}
+          </span>
+        </div>
+      )}
+      <Card className="ex-deck-front" blur={8} tint={0.07}>
+        {stackable && (
+          <button
+            type="button"
+            className="ex-deck-pill"
+            onClick={e => { e.stopPropagation(); flip() }}
+            aria-label={activeView === 'gif' ? t('Switch to strength curve') : t('Switch to exercise demo')}
+          >
+            <Icon name={activeView === 'gif' ? 'chartLine' : 'play'} size={13} style={{ color: 'var(--acc)' }} />
+            <span>{activeView === 'gif' ? t('Curve') : t('Demo')}</span>
+          </button>
+        )}
+        {activeView === 'gif' ? (
+          <Media ex={ex} key={ex.id} compact={compact} minimizable />
+        ) : (
+          <StrengthCurvePanel ex={ex} points={points} unit={unit} compact={compact} onDetails={onDetails} />
+        )}
+      </Card>
     </div>
   )
 }
@@ -129,6 +230,8 @@ function ExerciseBlock({ entryIdx, compact, onToggle, onField, onAddSet, onRemov
   // never disagree inside one session: heaviest logged set, or the working weight you kept.
   const best = cardio ? 0 : Math.max(bestWeightFor(S, entry.id), (S.exWeights[entry.id] || {}).w || 0)
   const lpTimer = useRef(null)
+  const lpStart = useRef(null)
+  const [holdingIdx, setHoldingIdx] = useState(null)
 
   const onCopyDown = fromIdx => {
     const src = entry.sets[fromIdx]
@@ -150,11 +253,25 @@ function ExerciseBlock({ entryIdx, compact, onToggle, onField, onAddSet, onRemov
     }
   }
 
-  const startLongPress = i => {
+  const startLongPress = (i, e) => {
     cancelLongPress()
+    if (e?.target?.closest?.('input, textarea')) return
+    try { window.getSelection?.()?.removeAllRanges?.() } catch {}
+    lpStart.current = e ? { x: e.clientX, y: e.clientY } : null
+    setHoldingIdx(i)
     lpTimer.current = setTimeout(() => {
+      try { window.getSelection?.()?.removeAllRanges?.() } catch {}
+      setHoldingIdx(null)
+      lpStart.current = null
       onCopyDown(i)
     }, 450)
+  }
+
+  const moveLongPress = e => {
+    if (!lpStart.current) return
+    const dx = e.clientX - lpStart.current.x
+    const dy = e.clientY - lpStart.current.y
+    if (Math.hypot(dx, dy) > 8) cancelLongPress()
   }
 
   const cancelLongPress = () => {
@@ -162,6 +279,8 @@ function ExerciseBlock({ entryIdx, compact, onToggle, onField, onAddSet, onRemov
       clearTimeout(lpTimer.current)
       lpTimer.current = null
     }
+    lpStart.current = null
+    setHoldingIdx(null)
   }
   // What the progression policy decided for this session, and why (issue #17). Computed when
   // the session was built so the reason matches the numbers already in the rows.
@@ -206,7 +325,7 @@ function ExerciseBlock({ entryIdx, compact, onToggle, onField, onAddSet, onRemov
     </div>
   )
   return <>
-    <Media ex={ex} key={entry.id} compact={compact} minimizable />
+    <ExerciseMediaStack ex={ex} workouts={S.workouts} unit={S.unit} compact={compact} onDetails={() => exerciseDetailSheet(ex)} />
     <div className="row between" style={{ marginBottom: 6 }}>
       <div style={{ fontSize: compact ? 17 : 20, fontWeight: 600, letterSpacing: '-.02em', textTransform: 'capitalize', lineHeight: 1.2 }}>{ex.n}</div>
       <button className="iconbtn" aria-label={t('Details')} onClick={() => exerciseDetailSheet(ex)}><Icon name="info" /></button>
@@ -230,8 +349,7 @@ function ExerciseBlock({ entryIdx, compact, onToggle, onField, onAddSet, onRemov
       <Icon name={plan.kind === 'up' ? 'arrowUp' : plan.kind === 'deload' ? 'arrowDown' : 'lightbulb'} />
       <span>{t(...plan.why)}</span>
     </div>}
-    <ExerciseSparkline workouts={S.workouts} exerciseId={entry.id} unit={S.unit} onDetails={() => exerciseDetailSheet(ex)} />
-    <div className="card" style={{ marginTop: 10, marginBottom: 0 }}>
+    <Card style={{ marginTop: 10, marginBottom: 0 }}>
       {/* the header carries the same eff3 sizing as the rows, or the labels drift off their columns */}
       <div className={'sethead' + (col3 ? ' eff3' : '')}><span className="n-sp" /><span className="w-sp">{col1.hd}</span>{col2 && <span className="r-sp">{col2.hd}</span>}{col3 && <span className="eff-sp">{col3.hd}</span>}{timed && <span className="ck-sp" />}<span className="ck-sp" /></div>
       {entry.sets.map((s, i) => {
@@ -239,11 +357,13 @@ function ExerciseBlock({ entryIdx, compact, onToggle, onField, onAddSet, onRemov
         return (
           <div
             key={i}
-            className={'setrow' + (s.done ? ' done' : '') + (col3 ? ' eff3' : '')}
-            onPointerDown={() => startLongPress(i)}
+            className={'setrow' + (s.done ? ' done' : '') + (holdingIdx === i ? ' holding' : '') + (col3 ? ' eff3' : '')}
+            onPointerDown={ev => startLongPress(i, ev)}
+            onPointerMove={moveLongPress}
             onPointerUp={cancelLongPress}
             onPointerCancel={cancelLongPress}
             onPointerLeave={cancelLongPress}
+            onContextMenu={ev => ev.preventDefault()}
           >
             <div
               className="n"
@@ -252,22 +372,8 @@ function ExerciseBlock({ entryIdx, compact, onToggle, onField, onAddSet, onRemov
             >
               {i + 1}
               {isPR && (
-                <span
-                  className="pr"
-                  style={{
-                    position: 'absolute',
-                    top: -6,
-                    left: 14,
-                    fontSize: 9,
-                    padding: '0 4px',
-                    lineHeight: '13px',
-                    borderRadius: 3,
-                    zIndex: 2,
-                    boxShadow: '0 1px 4px rgba(234, 179, 8, 0.4)'
-                  }}
-                  title={t('Personal Record!')}
-                >
-                  <Icon name="trophy" size={9} />PR
+                <span className="pr pr-badge" title={t('Personal Record!')}>
+                  <Icon name="trophy" size={8} />PR
                 </span>
               )}
             </div>
@@ -287,7 +393,7 @@ function ExerciseBlock({ entryIdx, compact, onToggle, onField, onAddSet, onRemov
         <Button size="sm" icon="minus" disabled={entry.sets.length <= 1} onClick={onRemoveSet}>{t('Remove set')}</Button>
         <Button size="sm" icon="plus" onClick={onAddSet}>{t('Add set')}</Button>
       </div>
-    </div>
+    </Card>
   </>
 }
 
@@ -532,9 +638,11 @@ function ActiveWorkout() {
     {(() => {
       const exDone = A.entries.filter(e => e.sets.length && e.sets.every(s => s.done)).length
       const allDone = A.entries.length > 0 && exDone === A.entries.length
-      return <button className={allDone ? 'btn primary' : 'btn ghost dim'} onClick={finishWorkout}>
-        {allDone ? t('Finish workout') : t('Finish workout early · {0} exercises', exDone + '/' + A.entries.length)}
-      </button>
+      return (
+        <Button variant={allDone ? 'primary' : 'ghost'} className={allDone ? '' : 'dim'} icon={allDone ? 'check' : undefined} onClick={finishWorkout}>
+          {allDone ? t('Finish workout') : t('Finish workout early · {0} exercises', exDone + '/' + A.entries.length)}
+        </Button>
+      )
     })()}
     <div style={{ height: 40 }} />
   </div>

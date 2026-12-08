@@ -1,5 +1,9 @@
 package ch.duartesantos.opengym;
 
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.provider.Settings;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -56,6 +60,52 @@ public class RestTimerPlugin extends Plugin {
         ret.put("exercise", manager.getExerciseName());
         ret.put("set", manager.getSetInfo());
         ret.put("accentColor", manager.getAccentColor());
+        ret.put("overlayGranted", FloatingTimerOverlay.canDraw(getContext()));
+        ret.put("overlayEnabled", manager.isOverlayEnabled());
         call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void canDrawOverlays(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("granted", FloatingTimerOverlay.canDraw(getContext()));
+        ret.put("enabled", manager.isOverlayEnabled());
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void requestOverlayPermission(PluginCall call) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(getContext())) {
+            try {
+                Intent intent = new Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" + getContext().getPackageName())
+                );
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(intent);
+            } catch (Exception e) {
+                call.reject("Could not open overlay permission settings", e);
+                return;
+            }
+        }
+        JSObject ret = new JSObject();
+        ret.put("granted", FloatingTimerOverlay.canDraw(getContext()));
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void setOverlayEnabled(PluginCall call) {
+        boolean enabled = Boolean.TRUE.equals(call.getBoolean("enabled", true));
+        manager.setOverlayEnabled(enabled);
+        JSObject ret = new JSObject();
+        ret.put("enabled", manager.isOverlayEnabled());
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void setOverlayMinimized(PluginCall call) {
+        boolean minimized = Boolean.TRUE.equals(call.getBoolean("minimized", false));
+        manager.setOverlayMinimized(minimized);
+        call.resolve();
     }
 }

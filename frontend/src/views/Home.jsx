@@ -9,7 +9,7 @@ import LineChart from '../components/LineChart.jsx'
 import BodyMap from '../components/BodyMap.jsx'
 import { calculateMuscleRecovery } from '../lib/recovery.js'
 import Icon from '../components/Icon.jsx'
-import { Button } from '../components/ui.jsx'
+import { Button, Card } from '../components/ui.jsx'
 import { glyphOf } from '../lib/glyphs.js'
 
 // Home = what to do now + a quick glance. Deep charts & history live in Stats.
@@ -53,7 +53,7 @@ export default function Home() {
       <button className="iconbtn" onClick={() => nav('/settings')} aria-label={t('Settings')}><Icon name="gear" /></button>
     </div>
 
-    <div className="card">
+    <Card>
       <div className="row between" style={{ marginBottom: 8 }}>
         <button className="iconbtn" style={{ width: 30, height: 30, fontSize: 15 }} onClick={() => setWeekOffset(w => w - 1)} aria-label="Previous week"><Icon name="chevronLeft" /></button>
         <div className="small muted" style={{ fontWeight: 500 }}>{wkLabel}</div>
@@ -81,13 +81,13 @@ export default function Home() {
           </Button>
         </div>
       )}
-    </div>
+    </Card>
 
     {S.workouts.length > 0 && (() => {
       const rec = calculateMuscleRecovery(S.workouts)
       const needRest = rec.fatigued.length + rec.recovering.length
       return (
-        <div className="card">
+        <Card>
           <div className="row between" style={{ marginBottom: 8 }}>
             <div className="row" style={{ gap: 7, fontSize: 17, fontWeight: 600 }}>
               <Icon name="heart" style={{ color: rec.fatigued.length > 0 ? 'var(--red)' : rec.recovering.length > 0 ? 'var(--yellow)' : 'var(--acc)' }} />
@@ -125,12 +125,12 @@ export default function Home() {
               {t('All muscle groups are rested and primed for heavy work.')}
             </div>
           )}
-        </div>
+        </Card>
       )
     })()}
 
     {!S.routines.length && !S.active && (
-      <div className="card">
+      <Card>
         <div className="row" style={{ gap: 10, marginBottom: 6 }}>
           <span className="lrow-i"><Icon name="sparkles" /></span>
           <div className="big" style={{ fontSize: 22 }}>{t('Welcome!')}</div>
@@ -138,10 +138,10 @@ export default function Home() {
         <div className="muted small" style={{ marginBottom: 12 }}>{t('Set up your weekly routine to get going — or load a ready-made Push / Pull / Legs plan.')}</div>
         <Button variant="primary" icon="sparkles" onClick={loadStarterPlan}>{t('Load starter plan (PPL)')}</Button>
         <div style={{ height: 8 }} /><Button onClick={() => nav('/plan')}>{t('Build my own plan')}</Button>
-      </div>
+      </Card>
     )}
 
-    <div className="card">
+    <Card>
       <div className="row between" style={{ marginBottom: 6 }}>
         <h2 style={{ margin: 0 }}>{t('Body weight')}</h2>
         <div className="row" style={{ gap: 8 }}>
@@ -169,9 +169,9 @@ export default function Home() {
         )}
         <div className="chart" style={{ marginTop: 8 }}><LineChart points={bwPoints} h={130} unit={S.unit} goal={S.targetW} /></div>
       </> : <div className="muted small">{t("No entries yet — log your weight to start the curve. It's also asked before every workout.")}</div>}
-    </div>
+    </Card>
 
-    <div className="card tappable" style={{ cursor: 'pointer' }} onClick={() => calendarSheet()}>
+    <Card className="cursor-pointer" onClick={() => calendarSheet()}>
       <div className="row between">
         <div>
           <div className="row" style={{ gap: 7, fontSize: 22, fontWeight: 600, letterSpacing: '-.021em' }}>
@@ -182,6 +182,6 @@ export default function Home() {
         </div>
         <Icon name="calendar" className="chev" style={{ fontSize: 20 }} />
       </div>
-    </div>
+    </Card>
   </div>
 }
