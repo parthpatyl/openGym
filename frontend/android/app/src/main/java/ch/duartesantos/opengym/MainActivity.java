@@ -16,6 +16,14 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(NativeStoragePlugin.class);
         super.onCreate(savedInstanceState);
 
+        // Disable native Android WebView long-press text selection / ActionMode
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            android.webkit.WebView wv = getBridge().getWebView();
+            wv.setLongClickable(false);
+            wv.setOnLongClickListener(v -> true);
+            wv.setHapticFeedbackEnabled(false);
+        }
+
         RestTimerManager.getInstance(this);
         WorkoutWidgetManager.updateAllWidgets(this);
 

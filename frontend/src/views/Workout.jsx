@@ -638,14 +638,65 @@ function ActiveWorkout() {
     {(() => {
       const exDone = A.entries.filter(e => e.sets.length && e.sets.every(s => s.done)).length
       const allDone = A.entries.length > 0 && exDone === A.entries.length
-      return (
-        <Button variant={allDone ? 'primary' : 'ghost'} className={allDone ? '' : 'dim'} icon={allDone ? 'check' : undefined} onClick={finishWorkout}>
-          {allDone ? t('Finish workout') : t('Finish workout early · {0} exercises', exDone + '/' + A.entries.length)}
-        </Button>
-      )
+      const label = allDone ? t('Swipe to finish workout') : t('Swipe to finish · {0} exercises', exDone + '/' + A.entries.length)
+      return <SwipeToFinish label={label} onFinish={finishWorkout} />
     })()}
     <div style={{ height: 40 }} />
   </div>
+}
+
+/* ---------- swipe to finish workout slider ---------- */
+function SwipeToFinish({ label, onFinish }) {
+  const trackRef = useRef(null)
+  const [dragX, setDragX] = useState(0)
+  const [dragging, setDragging] = useState(false)
+  const stateRef = useRef({ startX: 0, maxX: 0, active: false })
+
+  const onPointerDown = e => {
+    const track = trackRef.current
+    if (!track) return
+    const maxX = Math.max(1, track.clientWidth - 52)
+    stateRef.current = { startX: e.clientX - dragX, maxX, active: true }
+    setDragging(true)
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+  }
+
+  const onPointerMove = e => {
+    if (!stateRef.current.active) return
+    const next = Math.max(0, Math.min(stateRef.current.maxX, e.clientX - stateRef.current.startX))
+    setDragX(next)
+  }
+
+  const finishOrReset = () => {
+    if (!stateRef.current.active) return
+    stateRef.current.active = false
+    setDragging(false)
+    if (dragX >= stateRef.current.maxX * 0.82) {
+      setDragX(stateRef.current.maxX)
+      onFinish()
+      setTimeout(() => setDragX(0), 250)
+    } else {
+      setDragX(0)
+    }
+  }
+
+  const pct = stateRef.current.maxX > 0 ? Math.min(1, dragX / stateRef.current.maxX) : 0
+  return (
+    <div ref={trackRef} className="og-swipe-finish" role="slider" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct * 100)}>
+      <div className="og-swipe-finish-fill" style={{ width: `${dragX + 48}px`, transition: dragging ? 'none' : 'width 240ms var(--ease)' }} />
+      <span className="og-swipe-finish-label" style={{ opacity: Math.max(0, 1 - pct * 1.8) }}>{label}</span>
+      <div
+        className="og-swipe-finish-knob"
+        style={{ transform: `translate3d(${dragX}px, 0, 0)`, transition: dragging ? 'none' : 'transform 240ms var(--ease)' }}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={finishOrReset}
+        onPointerCancel={finishOrReset}
+      >
+        <Icon name="check" size={18} />
+      </div>
+    </div>
+  )
 }
 
 export default function Workout() {
