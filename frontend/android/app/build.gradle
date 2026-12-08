@@ -28,8 +28,6 @@ android {
     }
     buildTypes {
         debug {
-            applicationIdSuffix ".test"
-            resValue "string", "app_name", "openGym Test"
         }
         release {
             if (file('../opengym-release.keystore').exists()) {
